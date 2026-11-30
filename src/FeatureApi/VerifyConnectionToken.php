@@ -21,7 +21,8 @@ use Symfony\Component\HttpFoundation\Response;
  *    and not expired.
  *
  * The caller's app key, the share, the organization and the token id are put on the request as
- * `workbench.connection`. The account app's public key (GET /api/connections/public-key) is cached
+ * `workbench.connection` — and, from a person connection token, `person` (who the caller acts
+ * for; `workbench.person` then signs them in for the request). The account app's public key (GET /api/connections/public-key) is cached
  * for a day and fetched again once when a signature doesn't check out, in case it was rotated.
  */
 class VerifyConnectionToken
@@ -61,7 +62,10 @@ class VerifyConnectionToken
             'share' => $share,
             'organization_id' => (int) $claims->org,
             'jti' => $claims->jti ?? null,
-        ]);
+        ] + (isset($claims->person) && is_object($claims->person)
+            // A person connection token: who the caller acts for (ActAsPerson, `workbench.person`)
+            ? ['person' => json_decode(json_encode($claims->person), true)]
+            : []));
 
         return $next($request);
     }

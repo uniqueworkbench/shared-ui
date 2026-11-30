@@ -41,8 +41,15 @@ abstract class TestCase extends BaseTestCase
     /** A throwaway RSA key pair: [private PEM, public PEM] */
     protected static function keyPair(): array
     {
-        $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-        openssl_pkey_export($key, $private);
+        // A minimal openssl.cnf of our own: PHP on Windows often has none where it looks, and then can't make keys
+        $config = tempnam(sys_get_temp_dir(), 'openssl');
+        file_put_contents($config, "[req]\ndistinguished_name=dn\n[dn]\n");
+        try {
+            $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA, 'config' => $config]);
+            openssl_pkey_export($key, $private, null, ['config' => $config]);
+        } finally {
+            @unlink($config);
+        }
 
         return [$private, openssl_pkey_get_details($key)['key']];
     }

@@ -253,7 +253,26 @@ infrastructure (hard-abend error tracking, the Feature API key check) used acros
       cached a day, fetched again once on a bad signature in case it rotated): `iss` = `sso.base_url`,
       `aud` = `sso.client_id`, `share` = the middleware's, `org` = the request's `organization_id`, `exp`
       (30 s leeway). The caller is on the request as `workbench.connection` (`app`, `share`,
-      `organization_id`, `jti`); anything else is a 401. Needs `firebase/php-jwt` (^6.10 or ^7).
+      `organization_id`, `jti`, and `person` from a person token); anything else is a 401. Needs `firebase/php-jwt` (^6.10 or ^7).
+    - **Acting as one person** (≥ 1.9.0) — for a share that does what the person could do there themselves (Timetracker's
+      `my-clock`: clock them in): the same declarations and the same admin approval.
+      - **Subscriber**: `PersonConnections` (singleton) — `get($user, $provider, $share, $path = '', $query = [])` /
+        `post($user, $provider, $share, $path, $data)` → the provider's raw `Response` (never cached; show its 422 errors
+        as they are). It asks the account app for a **person connection token** with the person's own sign-in
+        (`POST /api/connections/person-token` through `AccountApi`) for `workbench()`'s organization, cached per person
+        until shortly before it expires; a 401 from the provider → a new one, once. The account app's refusal (not
+        approved, not a member, no access to the provider app) throws `PersonConnectionRefused` with its message;
+        no SSO → `ConnectionException`; a sign-in that can't be refreshed → `SignInAgain`.
+      - **Provider**: `->middleware(['workbench.share:<key>', 'workbench.person'])` (`FeatureApi\ActAsPerson`): requires the
+        token's `person` claim (403 without — an organization-level token or the account app's key is nobody) and, for the
+        request only, sets `workbench()` from it (`Workbench::fromSsoUser`: contact, type, role, personas, units, visible
+        locations, this app's permissions and settings; never Admin Mode) and the default guard's user — their local
+        user by `sso_id`, else an unsaved one with `sso_id` and name (don't store its `id`). So the app's own services,
+        gates, `can:` middleware and scopes work as on a page. Nothing is persisted (API routes have no session).
+  - **The account app as the signed-in person** — `AccountApi::for($user)->get/patch/post('path')` (paths under `/api/`):
+    their own `sso_access_token`, refreshed with `sso_refresh_token` when expired or refused (401) once; `AccountApi::refresh($user)`
+    (also what an app's `sso:refresh-tokens` can call). When there's no token that works it throws `SignInAgain`, which renders a
+    redirect back through SSO (`sso.redirect`, silent while they're signed in there) and returns to the page. No SSO → `ConnectionException`.
 
 - **Portals** — with `config('shared-ui.portal')` (`WORKBENCH_PORTAL=true`, written by New App Setup for a portal) the provider adds
   **Company Info** (`/portal/company`, `portal.company`, under the Manage branding permission: name, address, phone, email, website, tax/registration number and a document footer — saved per owner in the account app, which starts them as its organization's name and address; apps read them for quotes and other documents with `workbench()->portalCompany()`, the owner's whose portal this visit is, customers included), **Customers** (the owner's own account-app Customers list, searchable and paged, each in the portal / invited / neither — invite, resend, withdraw or remove; a new customer is added to that account-app list from here; invited ones show on the Customer's page in the account app) and **Branding** (title, icons and a colour palette picked from presets — the account app owns them) to the menu and routes `/portal/customers`, `/portal/branding` (`portal.*`; each screen is gated by its permission — `portal.manage_customers` / `portal.manage_branding`, `workbench()->canManagePortalCustomers()` / `canManagePortalBranding()`: a member of an owner organization who holds it, owners of the organization always; never a customer organization. Declared with the app's own permissions so Sync from app keeps them) — `Workbench\Portal\PortalController`, calling the account app's `/api/portal` with the signed-in

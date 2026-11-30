@@ -6,11 +6,13 @@ use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Facades\Gate;
+use UniqueWorkbench\SharedUi\FeatureApi\ActAsPerson;
 use UniqueWorkbench\SharedUi\FeatureApi\VerifyConnectionToken;
 use UniqueWorkbench\SharedUi\FeatureApi\VerifyFeatureApiKey;
 use UniqueWorkbench\SharedUi\Mail\WorkbenchMailTransport;
 use UniqueWorkbench\SharedUi\Workbench\AdminModeController;
 use UniqueWorkbench\SharedUi\Workbench\Connections;
+use UniqueWorkbench\SharedUi\Workbench\PersonConnections;
 use UniqueWorkbench\SharedUi\Workbench\Directory;
 use UniqueWorkbench\SharedUi\Workbench\DirectoryChangedController;
 use UniqueWorkbench\SharedUi\Workbench\EnsureWorkbenchContext;
@@ -30,6 +32,7 @@ class SharedUiServiceProvider extends ServiceProvider
         $this->app->singleton(Directory::class);
         // Other apps' shared data, through connection tokens from the account app
         $this->app->singleton(Connections::class);
+        $this->app->singleton(PersonConnections::class);
     }
 
     public function boot(): void
@@ -63,6 +66,8 @@ class SharedUiServiceProvider extends ServiceProvider
         // Guards what the app shares with other apps (config/workbench.php `provides`): the Feature API key
         // or a connection token the account app issued for that share — `workbench.share:service-codes`
         $this->app['router']->aliasMiddleware('workbench.share', VerifyConnectionToken::class);
+        // …and, after it, makes the person a person connection token acts for the signed-in user for the request
+        $this->app['router']->aliasMiddleware('workbench.person', ActAsPerson::class);
         // Signed-in pages get the organization context, or go back through SSO (client apps add it to `web`)
         $this->app['router']->aliasMiddleware('workbench', EnsureWorkbenchContext::class);
 
