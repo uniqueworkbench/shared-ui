@@ -247,6 +247,8 @@ infrastructure (hard-abend error tracking, the Feature API key check) used acros
       when the provider or the account app fails (a warning is logged). 401 from the account app → new
       client token, once; 401 from the provider → new connection token, once; 403/404 from the account app
       (not approved, unknown share) → null, remembered 60 s. No SSO configured → null, nothing called.
+      `refusal($provider, $share, $organizationId = null)` (≥ 1.9.1) says **why** it isn't available — the account app's own
+      message, remembered with the refusal for 60 s — or null when it is: for telling an owner or admin, never everyone.
     - **Provider**: route middleware `workbench.share:<share key>` (`FeatureApi\VerifyConnectionToken`):
       accepts this app's Feature API key (`X-Api-Key`, the account app's App Features) or a connection
       token — an RS256 JWT checked with the account app's public key (`GET /api/connections/public-key`,

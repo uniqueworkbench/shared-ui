@@ -131,6 +131,28 @@ class ConnectionsTest extends TestCase
         Http::assertSentCount(2); // client token, one refusal
     }
 
+    public function test_the_refusal_says_why_in_the_account_apps_words(): void
+    {
+        Http::fake([
+            'account.test/oauth/token' => Http::response(['access_token' => 'cc', 'expires_in' => 3600]),
+            self::TOKEN_URL => Http::response(['message' => "Workbench App isn't active."], 403),
+        ]);
+
+        $this->assertSame("Workbench App isn't active.", $this->connections()->refusal('timetracker', 'service-codes', 7));
+        $this->assertSame("Workbench App isn't active.", $this->connections()->refusal('timetracker', 'service-codes', 7)); // remembered, not asked again
+        Http::assertSentCount(2);
+    }
+
+    public function test_no_refusal_when_a_token_is_issued(): void
+    {
+        Http::fake([
+            'account.test/oauth/token' => Http::response(['access_token' => 'cc', 'expires_in' => 3600]),
+            self::TOKEN_URL => Http::response($this->tokenAnswer()),
+        ]);
+
+        $this->assertNull($this->connections()->refusal('timetracker', 'service-codes', 7));
+    }
+
     public function test_available_when_a_token_is_issued(): void
     {
         Http::fake([

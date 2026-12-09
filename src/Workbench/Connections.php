@@ -86,6 +86,31 @@ class Connections
         }
     }
 
+    /**
+     * Why the share isn't available — the account app's own words ("Workbench App isn't active.",
+     * "…use of timetracker.my-clock isn't approved.") — or null when it is. For telling someone who can
+     * fix it (an owner, an admin), never for showing to everyone.
+     */
+    public function refusal(string $provider, string $share, ?int $organizationId = null): ?string
+    {
+        $organizationId = $this->organization($organizationId);
+        if (blank(config('sso.client_id'))) {
+            return 'Sign-in through Unique Workbench isn\'t set up here.';
+        }
+
+        try {
+            if ($this->token($provider, $share, $organizationId) !== null) {
+                return null;
+            }
+        } catch (RequestException|ConnectionException $e) {
+            return "Unique Workbench couldn't be asked: {$e->getMessage()}";
+        }
+
+        $denied = Cache::get($this->key('denied', $provider, $share, $organizationId));
+
+        return is_string($denied) && $denied !== '' ? $denied : "{$provider}.{$share} isn't available.";
+    }
+
     /** Drop the cached connection token (e.g. after the provider refused it) */
     public function forgetToken(string $provider, string $share, int $organizationId): void
     {
@@ -143,7 +168,7 @@ class Connections
         }
         if (in_array($response->status(), [403, 404], true)) {
             Log::warning("App connection {$provider}.{$share} (organization {$organizationId}) refused by the account app: " . ($response->json('message') ?? $response->status()));
-            Cache::put($this->key('denied', $provider, $share, $organizationId), true, self::DENIED_SECONDS);
+            Cache::put($this->key('denied', $provider, $share, $organizationId), (string) ($response->json('message') ?: 'The account app refused it.'), self::DENIED_SECONDS);
 
             return null;
         }
