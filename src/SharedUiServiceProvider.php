@@ -120,7 +120,8 @@ class SharedUiServiceProvider extends ServiceProvider
             $navigation = config('shared-ui.navigation', []);
             $present = array_column($navigation, 'route');
             foreach ([
-                ['label' => 'Customers', 'route' => 'portal.customers', 'icon' => 'fa-solid fa-handshake', 'can' => Workbench::PORTAL_MANAGE_CUSTOMERS],
+                ['label' => 'Customers', 'route' => 'portal.customers', 'active' => ['portal.customers', 'portal.customers.create'], 'icon' => 'fa-solid fa-handshake', 'can' => Workbench::PORTAL_MANAGE_CUSTOMERS],
+                ['label' => 'Portal Access', 'route' => 'portal.access', 'icon' => 'fa-solid fa-door-open', 'can' => Workbench::PORTAL_MANAGE_CUSTOMERS],
                 ['label' => 'Company Info', 'route' => 'portal.company', 'icon' => 'fa-solid fa-id-card', 'can' => Workbench::PORTAL_MANAGE_BRANDING],
                 ['label' => 'Branding', 'route' => 'portal.branding', 'icon' => 'fa-solid fa-palette', 'can' => Workbench::PORTAL_MANAGE_BRANDING],
             ] as $item) {
@@ -134,7 +135,9 @@ class SharedUiServiceProvider extends ServiceProvider
                 if (! $this->app->routesAreCached()) {
                     $this->app['router']->middleware(['web', 'auth', 'workbench'])->prefix('portal')->group(function ($router) {
                         $router->middleware('can:' . Workbench::PORTAL_MANAGE_CUSTOMERS)->group(function ($router) {
+                            $router->get('/access', [PortalController::class, 'access'])->name('portal.access');
                             $router->get('/customers', [PortalController::class, 'customers'])->name('portal.customers');
+                            $router->get('/customers/new', [PortalController::class, 'createCustomer'])->name('portal.customers.create');
                             $router->put('/customers/access', [PortalController::class, 'saveAccess'])->name('portal.customers.access');
                             $router->post('/customers', [PortalController::class, 'storeCustomer'])->name('portal.customers.store');
                             $router->post('/customers/invites', [PortalController::class, 'invite'])->name('portal.invites.store');

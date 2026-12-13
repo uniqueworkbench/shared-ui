@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 /**
- * A portal's built-in screens for its owners: customers (the owner's Customers from the account app, each invited or not; add a new one, resend, withdraw, remove) and
+ * A portal's built-in screens for its owners: access (how customers get in), customers (the owner's Customers from the account app, each invited or not; add a new one, resend, withdraw, remove) and
  * branding (colours and icons). The data is the account app's; this calls its /api/portal with the
  * signed-in user's own token (sso_access_token on the app's users).
  */
@@ -18,11 +18,7 @@ class PortalController
 {
     public function customers(Request $request)
     {
-        $response = $this->send($request, 'get', '/api/portal/customers', array_filter(['q' => trim((string) $request->query('q')), 'page' => $request->query('page')], fn ($value) => filled($value)));
-        if ($response->failed()) {
-            Log::warning('Portal API failed', ['status' => $response->status()]);
-            abort($response->status() === 403 ? 403 : 502, __('The portal could not be reached. Try again.'));
-        }
+        $response = $this->fetchCustomers($request, array_filter(['q' => trim((string) $request->query('q')), 'page' => $request->query('page')], fn ($value) => filled($value)));
 
         return view('shared-ui::portal.customers', [
             'allowAll' => (bool) $response->json('allow_all_customers', false),
@@ -32,6 +28,18 @@ class PortalController
             'total' => (int) $response->json('total', 0),
             'search' => trim((string) $request->query('q')),
         ]);
+    }
+
+    /** The Portal Access screen: how customers get in */
+    public function access(Request $request)
+    {
+        return view('shared-ui::portal.access', ['allowAll' => (bool) $this->fetchCustomers($request)->json('allow_all_customers', false)]);
+    }
+
+    /** The New Customer form */
+    public function createCustomer()
+    {
+        return view('shared-ui::portal.customer-create');
     }
 
     /** Who may use the portal: only the customers invited (option 1) or all of the owner's Customers (option 2) */
@@ -58,13 +66,16 @@ class PortalController
             'invite' => ['nullable', 'boolean'],
         ]);
         $response = $this->send($request, 'post', '/api/portal/customers', array_filter($validated, fn ($value) => filled($value)) + ['invite' => $request->boolean('invite')]);
-        if ($response->successful() && $response->json('invite_error')) {
-            return back()->with('success', __(':name was added to your Customers, but not invited: :why', ['name' => $validated['name'], 'why' => $response->json('invite_error')]));
+        if ($response->failed()) {
+            return $this->done($response, '', 'new_customer');
         }
 
-        return $this->done($response, $request->boolean('invite')
-            ? __(':name was added to your Customers and invited.', ['name' => $validated['name']])
-            : __(':name was added to your Customers.', ['name' => $validated['name']]), 'new_customer');
+        // Back to the list, where they now are
+        return redirect()->route('portal.customers')->with('success', match (true) {
+            (bool) $response->json('invite_error') => __(':name was added to your Customers, but not invited: :why', ['name' => $validated['name'], 'why' => $response->json('invite_error')]),
+            $request->boolean('invite') => __(':name was added to your Customers and invited.', ['name' => $validated['name']]),
+            default => __(':name was added to your Customers.', ['name' => $validated['name']]),
+        });
     }
 
     /** Invite one of the owner's Customers (customer_id) at one of its contacts' emails */
@@ -172,6 +183,18 @@ class PortalController
         abort_unless($token, 403, __('Sign in again to manage the portal.'));
 
         return $token;
+    }
+
+    /** The owner's customers (and how they get in) from the account app; a failure ends the page */
+    private function fetchCustomers(Request $request, array $query = []): Response
+    {
+        $response = $this->send($request, 'get', '/api/portal/customers', $query);
+        if ($response->failed()) {
+            Log::warning('Portal API failed', ['status' => $response->status()]);
+            abort($response->status() === 403 ? 403 : 502, __('The portal could not be reached. Try again.'));
+        }
+
+        return $response;
     }
 
     private function send(Request $request, string $method, string $path, array $data = []): Response
