@@ -120,7 +120,7 @@ class SharedUiServiceProvider extends ServiceProvider
             $navigation = config('shared-ui.navigation', []);
             $present = array_column($navigation, 'route');
             foreach ([
-                ['label' => 'Customers', 'route' => 'portal.customers', 'active' => ['portal.customers', 'portal.customers.create'], 'icon' => 'fa-solid fa-handshake', 'can' => Workbench::PORTAL_MANAGE_CUSTOMERS],
+                ['label' => 'Customers', 'route' => 'portal.customers', 'active' => ['portal.customers', 'portal.customers.create', 'portal.customers.edit'], 'icon' => 'fa-solid fa-handshake', 'can' => Workbench::PORTAL_MANAGE_CUSTOMERS],
                 ['label' => 'Portal Access', 'route' => 'portal.access', 'icon' => 'fa-solid fa-door-open', 'can' => Workbench::PORTAL_MANAGE_CUSTOMERS],
                 ['label' => 'Company Info', 'route' => 'portal.company', 'icon' => 'fa-solid fa-id-card', 'can' => Workbench::PORTAL_MANAGE_BRANDING],
                 ['label' => 'Branding', 'route' => 'portal.branding', 'icon' => 'fa-solid fa-palette', 'can' => Workbench::PORTAL_MANAGE_BRANDING],
@@ -140,6 +140,8 @@ class SharedUiServiceProvider extends ServiceProvider
                             $router->get('/customers/new', [PortalController::class, 'createCustomer'])->name('portal.customers.create');
                             $router->put('/customers/access', [PortalController::class, 'saveAccess'])->name('portal.customers.access');
                             $router->post('/customers', [PortalController::class, 'storeCustomer'])->name('portal.customers.store');
+                            $router->get('/customers/{customer}/edit', [PortalController::class, 'editCustomer'])->whereNumber('customer')->name('portal.customers.edit');
+                            $router->put('/customers/{customer}', [PortalController::class, 'updateCustomer'])->whereNumber('customer')->name('portal.customers.update');
                             $router->post('/customers/invites', [PortalController::class, 'invite'])->name('portal.invites.store');
                             $router->post('/customers/invites/{invite}/resend', [PortalController::class, 'resend'])->name('portal.invites.resend');
                             $router->delete('/customers/invites/{invite}', [PortalController::class, 'revoke'])->name('portal.invites.destroy');

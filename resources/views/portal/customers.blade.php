@@ -70,7 +70,7 @@
                         @endphp
                         <x-data-table.row data-customer="{{ $customer['id'] }}">
                             <x-data-table.td primary>
-                                {{ $customer['name'] }}
+                                <a href="{{ route('portal.customers.edit', $customer['id']) }}" class="text-bt_primary-600 hover:text-bt_primary-800">{{ $customer['name'] }}</a>
                                 @if ($status === 'customer')
                                     <span class="ms-1 inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800" data-portal-pill><i class="fa-solid fa-handshake me-1"></i>{{ __('Portal') }}</span>
                                 @elseif ($status === 'invited')
@@ -85,7 +85,7 @@
                                     <div>{{ $contact['email'] }}</div>
                                     <div>{{ $phone($contact['phone']) }}</div>
                                 @else
-                                    <div class="text-xs text-zinc-500">{{ __('No contact with an email address or phone number — add one to this customer in Unique Workbench.') }}</div>
+                                    <div class="text-xs text-zinc-500">{{ __('No contact with an email address or phone number.') }} <a href="{{ route('portal.customers.edit', $customer['id']) }}" class="text-bt_primary-600 hover:text-bt_primary-800">{{ __('Add one') }}</a></div>
                                 @endif
                             </x-data-table.td>
                             <x-data-table.td hide="lg" label="{{ __('Workbench Organization') }}">

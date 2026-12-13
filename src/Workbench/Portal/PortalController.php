@@ -42,6 +42,39 @@ class PortalController
         return view('shared-ui::portal.customer-create');
     }
 
+    /** The Edit Customer form: its name and primary contact */
+    public function editCustomer(Request $request, int $customer)
+    {
+        $response = $this->send($request, 'get', "/api/portal/customers/{$customer}");
+        if ($response->failed()) {
+            Log::warning('Portal API failed', ['status' => $response->status()]);
+            abort(in_array($response->status(), [403, 404], true) ? $response->status() : 502, __('The portal could not be reached. Try again.'));
+        }
+
+        return view('shared-ui::portal.customer-edit', ['customer' => $response->json('customer')]);
+    }
+
+    public function updateCustomer(Request $request, int $customer): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'first_name' => ['nullable', 'string', 'max:255'],
+            'last_name' => ['nullable', 'string', 'max:255'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:50'],
+        ]);
+        // Blanks go too: that's how a detail is cleared
+        $response = $this->send($request, 'put', "/api/portal/customers/{$customer}", $validated);
+        if ($response->failed()) {
+            // The account app's message under its field
+            $errors = collect($response->json('errors', []))->map(fn ($messages) => $messages[0] ?? null)->filter()->all();
+
+            return $errors ? back()->withInput()->withErrors($errors) : $this->done($response, '');
+        }
+
+        return redirect()->route('portal.customers')->with('success', __(':name was saved.', ['name' => $validated['name']]));
+    }
+
     /** Who may use the portal: only the customers invited (option 1) or all of the owner's Customers (option 2) */
     public function saveAccess(Request $request): RedirectResponse
     {

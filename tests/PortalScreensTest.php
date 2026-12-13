@@ -55,6 +55,22 @@ class PortalScreensTest extends TestCase
             ->assertDontSee('Who can use this portal');
     }
 
+    public function test_a_customer_is_edited_on_its_own_page(): void
+    {
+        Http::fake(['account.test/api/portal/customers/3' => Http::sequence()
+            ->push(['customer' => ['id' => 3, 'name' => 'Test Co', 'contact' => null, 'contact_locked' => false]])
+            ->push(['customer' => []])
+            ->push(['message' => 'Taken.', 'errors' => ['email' => ['That email is taken.']]], 422)]);
+
+        $this->get('/portal/customers/3/edit')->assertOk()->assertSee('Test Co')->assertSee(route('portal.customers.update', 3), false);
+
+        $this->put('/portal/customers/3', ['name' => 'Test Company', 'first_name' => 'Sam'])
+            ->assertRedirect(route('portal.customers'))->assertSessionHas('success', 'Test Company was saved.');
+
+        $this->from('/portal/customers/3/edit')->put('/portal/customers/3', ['name' => 'Test Company', 'email' => 'x@example.test'])
+            ->assertRedirect('/portal/customers/3/edit')->assertSessionHasErrors('email');
+    }
+
     public function test_access_is_its_own_page(): void
     {
         Http::fake(['account.test/api/portal/customers*' => Http::response(['allow_all_customers' => true, 'customers' => []])]);
