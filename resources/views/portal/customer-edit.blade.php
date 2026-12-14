@@ -51,5 +51,17 @@
                 </div>
             </form>
         </x-card>
+
+        <x-card>
+            <div class="flex flex-wrap items-center justify-between gap-4">
+                <p class="text-sm text-zinc-600">{{ __('Deleting removes :name, its locations and its portal access from every app. Its contacts are kept, and nobody’s login is removed.', ['name' => $customer['name']]) }}</p>
+                <form method="POST" action="{{ route('portal.customers.delete', $customer['id']) }}"
+                      data-confirm="{{ __(':name, its locations and its portal access will be deleted from Unique Workbench and every app. Its contacts are kept, and nobody’s login is removed.', ['name' => $customer['name']]) }}"
+                      data-confirm-title="{{ __('Delete customer?') }}" data-confirm-button="{{ __('Delete') }}">
+                    @csrf @method('DELETE')
+                    <x-danger-button>{{ __('Delete customer') }}</x-danger-button>
+                </form>
+            </div>
+        </x-card>
     </div>
 </x-workbench-layout>

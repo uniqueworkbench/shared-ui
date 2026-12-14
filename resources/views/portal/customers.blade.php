@@ -100,9 +100,10 @@
                                 <x-data-table.td hide="xl" label="{{ __('Locations') }}" align="right">{{ $customer['locations_count'] }}</x-data-table.td>
                             @endif
                             <x-data-table.td align="right">
+                                <div class="flex flex-wrap items-center sm:justify-end gap-3">
                                 @if ($status === 'customer')
-                                    <form method="POST" action="{{ route('portal.customers.destroy', $customer['organization_id']) }}" data-confirm="{{ __('Remove :name from the portal?', ['name' => $customer['name']]) }}" data-confirm-button="{{ __('Remove') }}">
-                                        @csrf @method('DELETE')<button class="text-red-600 hover:text-red-800">{{ __('Remove') }}</button>
+                                    <form method="POST" action="{{ route('portal.customers.destroy', $customer['organization_id']) }}" data-confirm="{{ __('Remove :name from the portal? They stay in your Customers.', ['name' => $customer['name']]) }}" data-confirm-button="{{ __('Remove') }}">
+                                        @csrf @method('DELETE')<button class="text-red-600 hover:text-red-800">{{ __('Remove from portal') }}</button>
                                     </form>
                                 @elseif ($status === 'invited')
                                     <span class="flex items-center sm:justify-end gap-3">
@@ -130,6 +131,13 @@
                                         <x-outline-button type="submit">{{ __('Invite') }}</x-outline-button>
                                     </form>
                                 @endif
+                                    <form method="POST" action="{{ route('portal.customers.delete', $customer['id']) }}" data-delete-customer
+                                          data-confirm="{{ __(':name, its locations and its portal access will be deleted from Unique Workbench and every app. Its contacts are kept, and nobody’s login is removed.', ['name' => $customer['name']]) }}"
+                                          data-confirm-title="{{ __('Delete customer?') }}" data-confirm-button="{{ __('Delete') }}">
+                                        @csrf @method('DELETE')
+                                        <button class="text-zinc-400 hover:text-red-600" title="{{ __('Delete customer') }}" aria-label="{{ __('Delete :name', ['name' => $customer['name']]) }}"><i class="fa-solid fa-trash"></i></button>
+                                    </form>
+                                </div>
                             </x-data-table.td>
                         </x-data-table.row>
                     @endforeach

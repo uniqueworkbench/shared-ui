@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 /**
- * A portal's built-in screens for its owners: access (how customers get in), customers (the owner's Customers from the account app, each invited or not; add a new one, resend, withdraw, remove) and
+ * A portal's built-in screens for its owners: access (how customers get in), customers (the owner's Customers from the account app, each invited or not; add a new one, resend, withdraw, remove from the portal, edit, delete) and
  * branding (colours and icons). The data is the account app's; this calls its /api/portal with the
  * signed-in user's own token (sso_access_token on the app's users).
  */
@@ -135,7 +135,18 @@ class PortalController
 
     public function removeCustomer(Request $request, int $organization): RedirectResponse
     {
-        return $this->done($this->send($request, 'delete', "/api/portal/customers/{$organization}"), __('Customer removed.'));
+        return $this->done($this->send($request, 'delete', "/api/portal/customers/{$organization}"), __('Removed from the portal.'));
+    }
+
+    /** Delete the customer from the owner's Customers in the account app, and so from the portal */
+    public function deleteCustomer(Request $request, int $customer): RedirectResponse
+    {
+        $response = $this->send($request, 'delete', "/api/portal/customer-records/{$customer}");
+        if ($response->failed()) {
+            return back()->withErrors(['portal' => $response->json('message') ?: __('That did not work. Try again.')]);
+        }
+
+        return redirect()->route('portal.customers')->with('success', __('Customer deleted.'));
     }
 
     /** The company information (name, address, contacts, website…) the portal puts on its documents */

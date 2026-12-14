@@ -71,6 +71,21 @@ class PortalScreensTest extends TestCase
             ->assertRedirect('/portal/customers/3/edit')->assertSessionHasErrors('email');
     }
 
+    public function test_a_customer_is_deleted_from_the_list_or_its_page(): void
+    {
+        Http::fake([
+            'account.test/api/portal/customer-records/3' => Http::response(['deleted' => true]),
+            'account.test/api/portal/customers/3' => Http::response(['customer' => ['id' => 3, 'name' => 'Test Co', 'contact' => null, 'contact_locked' => false]]),
+            'account.test/api/portal/customers*' => Http::response(['allow_all_customers' => false, 'page' => 1, 'last_page' => 1, 'total' => 1, 'customers' => [$this->customer(3, 'Test Co')]]),
+        ]);
+
+        $this->get('/portal/customers')->assertOk()->assertSee(route('portal.customers.delete', 3), false);
+        $this->get('/portal/customers/3/edit')->assertOk()->assertSee(route('portal.customers.delete', 3), false)->assertSee('Delete customer');
+
+        $this->delete('/portal/customers/3/record')->assertRedirect('/portal/customers')->assertSessionHas('success', 'Customer deleted.');
+        Http::assertSent(fn ($request) => $request->method() === 'DELETE' && str_ends_with($request->url(), '/api/portal/customer-records/3'));
+    }
+
     public function test_access_is_its_own_page(): void
     {
         Http::fake(['account.test/api/portal/customers*' => Http::response(['allow_all_customers' => true, 'customers' => []])]);

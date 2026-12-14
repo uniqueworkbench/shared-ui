@@ -146,6 +146,7 @@ class SharedUiServiceProvider extends ServiceProvider
                             $router->post('/customers/invites/{invite}/resend', [PortalController::class, 'resend'])->name('portal.invites.resend');
                             $router->delete('/customers/invites/{invite}', [PortalController::class, 'revoke'])->name('portal.invites.destroy');
                             $router->delete('/customers/{organization}', [PortalController::class, 'removeCustomer'])->name('portal.customers.destroy');
+                            $router->delete('/customers/{customer}/record', [PortalController::class, 'deleteCustomer'])->whereNumber('customer')->name('portal.customers.delete');
                         });
                         $router->middleware('can:' . Workbench::PORTAL_MANAGE_BRANDING)->group(function ($router) {
                             $router->get('/company', [PortalController::class, 'company'])->name('portal.company');
