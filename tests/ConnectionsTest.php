@@ -4,6 +4,8 @@ namespace UniqueWorkbench\SharedUi\Tests;
 
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Http\Client\ConnectionException;
+use UniqueWorkbench\SharedUi\Workbench\ConnectionRefused;
 use UniqueWorkbench\SharedUi\Workbench\Connections;
 
 class ConnectionsTest extends TestCase
@@ -171,5 +173,102 @@ class ConnectionsTest extends TestCase
         $this->assertNull($this->connections()->get('timetracker', 'service-codes', [], 7));
         $this->assertFalse($this->connections()->available('timetracker', 'service-codes', 7));
         Http::assertNothingSent();
+    }
+
+    private function fakeWrites(mixed $provider): void
+    {
+        Http::fake([
+            'account.test/oauth/token' => Http::response(['access_token' => 'cc', 'expires_in' => 3600]),
+            self::TOKEN_URL => Http::response($this->tokenAnswer()),
+            'timetracker.test/*' => $provider,
+        ]);
+    }
+
+    public function test_post_and_put_send_to_the_provider_with_the_organization(): void
+    {
+        $this->fakeWrites(Http::response(['ok' => true]));
+
+        $this->assertTrue($this->connections()->post('timetracker', 'service-codes', 'codes/12', ['qbo_id' => '345'], 7)->json('ok'));
+        $this->connections()->put('timetracker', 'service-codes', '/codes/12', ['qbo_id' => '346'], 7);
+
+        Http::assertSent(fn (Request $r) => $r->method() === 'POST' && $r->url() === self::PROVIDER_URL . '/codes/12'
+            && $r->hasHeader('Authorization', 'Bearer conn-1') && $r['qbo_id'] === '345' && $r['organization_id'] === 7);
+        Http::assertSent(fn (Request $r) => $r->method() === 'PUT' && $r->url() === self::PROVIDER_URL . '/codes/12' && $r['qbo_id'] === '346');
+        Http::assertSentCount(4); // client token, one connection token for both, two writes
+    }
+
+    public function test_a_write_with_no_path_goes_to_the_endpoint(): void
+    {
+        $this->fakeWrites(Http::response(['ok' => true]));
+
+        $this->connections()->post('timetracker', 'service-codes', '', ['x' => 1], 7);
+
+        Http::assertSent(fn (Request $r) => $r->method() === 'POST' && $r->url() === self::PROVIDER_URL);
+    }
+
+    public function test_a_writes_validation_errors_come_back_as_they_are(): void
+    {
+        $this->fakeWrites(Http::response(['message' => 'The qbo id is taken.', 'errors' => ['qbo_id' => ['The qbo id is taken.']]], 422));
+
+        $response = $this->connections()->post('timetracker', 'service-codes', 'codes/12', ['qbo_id' => '345'], 7);
+
+        $this->assertSame(422, $response->status());
+        $this->assertSame(['The qbo id is taken.'], $response->json('errors.qbo_id'));
+    }
+
+    public function test_a_write_the_provider_refuses_gets_a_new_token_once(): void
+    {
+        Http::fake([
+            'account.test/oauth/token' => Http::response(['access_token' => 'cc', 'expires_in' => 3600]),
+            self::TOKEN_URL => Http::sequence()->push($this->tokenAnswer('conn-1'))->push($this->tokenAnswer('conn-2')),
+            'timetracker.test/*' => Http::sequence()->push(['message' => 'Invalid connection token.'], 401)->push(['ok' => true]),
+        ]);
+
+        $this->assertTrue($this->connections()->post('timetracker', 'service-codes', 'codes/12', [], 7)->json('ok'));
+        Http::assertSent(fn (Request $r) => $r->method() === 'POST' && $r->hasHeader('Authorization', 'Bearer conn-2'));
+    }
+
+    public function test_a_write_the_account_app_refuses_throws_its_reason(): void
+    {
+        Http::fake([
+            'account.test/oauth/token' => Http::response(['access_token' => 'cc', 'expires_in' => 3600]),
+            self::TOKEN_URL => Http::response(['message' => "Genesys's use of timetracker.service-codes isn't approved."], 403),
+        ]);
+
+        try {
+            $this->connections()->post('timetracker', 'service-codes', 'codes/12', [], 7);
+            $this->fail('No ConnectionRefused');
+        } catch (ConnectionRefused $e) {
+            $this->assertSame("Genesys's use of timetracker.service-codes isn't approved.", $e->getMessage());
+        }
+        Http::assertNotSent(fn (Request $r) => str_starts_with($r->url(), self::PROVIDER_URL));
+    }
+
+    public function test_a_write_without_sso_throws(): void
+    {
+        config(['sso.client_id' => null]);
+        Http::fake();
+
+        $this->expectException(ConnectionException::class);
+        $this->connections()->put('timetracker', 'service-codes', 'codes/12', [], 7);
+    }
+
+    public function test_a_successful_write_drops_the_cached_answers(): void
+    {
+        $this->fakeWrites(Http::sequence()->push(['data' => ['before']])->push(['ok' => true])->push(['data' => ['after']]));
+
+        $this->assertSame(['data' => ['before']], $this->connections()->get('timetracker', 'service-codes', [], 7));
+        $this->connections()->post('timetracker', 'service-codes', 'codes/12', [], 7);
+        $this->assertSame(['data' => ['after']], $this->connections()->get('timetracker', 'service-codes', [], 7));
+    }
+
+    public function test_a_failed_write_keeps_the_cached_answers(): void
+    {
+        $this->fakeWrites(Http::sequence()->push(['data' => ['before']])->push(['message' => 'Nope'], 422));
+
+        $this->connections()->get('timetracker', 'service-codes', [], 7);
+        $this->connections()->post('timetracker', 'service-codes', 'codes/12', [], 7);
+        $this->assertSame(['data' => ['before']], $this->connections()->get('timetracker', 'service-codes', [], 7));
+        Http::assertSentCount(4); // client token, connection token, the read, the write â€” the second read is cached
     }
 }

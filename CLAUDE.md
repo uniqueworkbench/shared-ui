@@ -249,6 +249,11 @@ infrastructure (hard-abend error tracking, the Feature API key check) used acros
       (not approved, unknown share) → null, remembered 60 s. No SSO configured → null, nothing called.
       `refusal($provider, $share, $organizationId = null)` (≥ 1.9.1) says **why** it isn't available — the account app's own
       message, remembered with the refusal for 60 s — or null when it is: for telling an owner or admin, never everyone.
+      **Writes** (≥ 1.9.6): `post($provider, $share, $path = '', $data = [], $organizationId = null)` / `put(...)` — to the
+      provider's endpoint plus `$path`, with `organization_id` added — return the provider's raw `Response`, never cached
+      (read 2xx JSON, show 422 errors as they are); a 401 from the provider → a new connection token, once. The account
+      app's refusal throws `ConnectionRefused` (its message) and no SSO throws `ConnectionException` — no fallback for writes.
+      A successful write moves that share's cache generation on (per organization), so the next `get()` asks the provider again.
     - **Provider**: route middleware `workbench.share:<share key>` (`FeatureApi\VerifyConnectionToken`):
       accepts this app's Feature API key (`X-Api-Key`, the account app's App Features) or a connection
       token — an RS256 JWT checked with the account app's public key (`GET /api/connections/public-key`,

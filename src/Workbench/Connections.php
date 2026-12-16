@@ -4,6 +4,7 @@ namespace UniqueWorkbench\SharedUi\Workbench;
 
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -15,6 +16,8 @@ use Illuminate\Support\Facades\Log;
  *   app(Connections::class)->get('timetracker', 'service-codes')        the provider's JSON, or null
  *   app(Connections::class)->get('timetracker', 'service-codes', ['ids' => 3], $organizationId)
  *   app(Connections::class)->available('timetracker', 'service-codes')
+ *   app(Connections::class)->post('estimates', 'qbo-ids', 'estimates/12', ['qbo_id' => '345'], $organizationId)
+ *   app(Connections::class)->put(…)                                      the same, with PUT
  *
  * The account app is only the broker: this app asks it (client credentials, scope `connections`)
  * for a short-lived connection token for one provider, share and organization, then calls the
@@ -27,6 +30,11 @@ use Illuminate\Support\Facades\Log;
  * unknown (404) answers null, remembered for a minute so pages don't keep asking. Without SSO
  * configured (locally) it answers null without calling anything. In a signed-in request the
  * organization defaults to workbench()'s.
+ *
+ * Writes (post / put) send to the provider's endpoint plus an optional path and return its raw Response — never
+ * cached, so the caller reads 2xx JSON and 422 errors as they are. They need an answer, not a fallback: the account
+ * app's refusal throws ConnectionRefused (its message), no SSO configured throws ConnectionException. A successful
+ * write drops the cached answers of that share for the organization, so the next get() reads what it changed.
  */
 class Connections
 {
@@ -45,7 +53,9 @@ class Connections
 
         $query = array_map(fn ($value) => is_array($value) ? implode(',', $value) : $value, $query);
         ksort($query);
-        $key = $this->key('answer', $provider, $share, $organizationId) . '.' . md5(http_build_query($query));
+        $base = $this->key('answer', $provider, $share, $organizationId) . '.' . md5(http_build_query($query));
+        // The cached answer is per generation: a write moves the generation on, so answers from before it aren't used
+        $key = $base . '.g' . $this->generation($provider, $share, $organizationId);
 
         if (is_array($answer = Cache::get($key))) {
             return $answer;
@@ -56,7 +66,7 @@ class Connections
         } catch (RequestException|ConnectionException $e) {
             Log::warning("App connection {$provider}.{$share} (organization {$organizationId}) failed: {$e->getMessage()}");
 
-            return Cache::get($key . '.last-good');
+            return Cache::get($base . '.last-good');
         }
 
         if ($answer === null) {
@@ -64,9 +74,21 @@ class Connections
         }
 
         Cache::put($key, $answer, (int) config('workbench.connections_cache_seconds', 300));
-        Cache::put($key . '.last-good', $answer, self::LAST_GOOD_SECONDS);
+        Cache::put($base . '.last-good', $answer, self::LAST_GOOD_SECONDS);
 
         return $answer;
+    }
+
+    /** POST $data to the provider's endpoint (+ $path) — the provider's raw Response; see the class notes */
+    public function post(string $provider, string $share, string $path = '', array $data = [], ?int $organizationId = null): Response
+    {
+        return $this->write('post', $provider, $share, $path, $data, $organizationId);
+    }
+
+    /** PUT $data to the provider's endpoint (+ $path) — the provider's raw Response; see the class notes */
+    public function put(string $provider, string $share, string $path = '', array $data = [], ?int $organizationId = null): Response
+    {
+        return $this->write('put', $provider, $share, $path, $data, $organizationId);
     }
 
     /** Whether this app may read the share for the organization now (approved, both apps there) */
@@ -116,6 +138,40 @@ class Connections
     {
         Cache::forget($this->key('token', $provider, $share, $organizationId));
         Cache::forget($this->key('denied', $provider, $share, $organizationId));
+    }
+
+    private function write(string $method, string $provider, string $share, string $path, array $data, ?int $organizationId, bool $retry = true): Response
+    {
+        $organizationId = $this->organization($organizationId);
+        if (blank(config('sso.client_id'))) {
+            throw new ConnectionException('SSO is not configured.');
+        }
+
+        $connection = $this->token($provider, $share, $organizationId)
+            ?? throw new ConnectionRefused(Cache::get($this->key('denied', $provider, $share, $organizationId)) ?: "{$provider}.{$share} isn't available.");
+
+        $url = rtrim($connection['url'], '/') . ($path !== '' ? '/' . ltrim($path, '/') : '');
+        $response = Http::withToken($connection['token'])->acceptJson()->timeout(15)
+            ->{$method}($url, $data + ['organization_id' => $organizationId]);
+
+        // The provider refused the token (the account app's key rotated, it expired on the way): a new one, once
+        if ($response->status() === 401 && $retry) {
+            Cache::forget($this->key('token', $provider, $share, $organizationId));
+
+            return $this->write($method, $provider, $share, $path, $data, $organizationId, false);
+        }
+
+        if ($response->successful()) {
+            Cache::forever($this->key('generation', $provider, $share, $organizationId), $this->generation($provider, $share, $organizationId) + 1);
+        }
+
+        return $response;
+    }
+
+    /** Which generation of cached answers is current for the share and organization (moved on by each successful write) */
+    private function generation(string $provider, string $share, int $organizationId): int
+    {
+        return (int) Cache::get($this->key('generation', $provider, $share, $organizationId), 0);
     }
 
     /** The provider's answer; null when the account app refuses the connection */

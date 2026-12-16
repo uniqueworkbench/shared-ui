@@ -26,6 +26,10 @@ class VerifyConnectionTokenTest extends TestCase
         Route::middleware('workbench.share:service-codes')->get('/api/features/service-codes', fn () => [
             'connection' => request()->attributes->get('workbench.connection'),
         ]);
+        Route::middleware('workbench.share:service-codes')->match(['post', 'put'], '/api/features/service-codes/{id}', fn () => [
+            'connection' => request()->attributes->get('workbench.connection'),
+            'qbo_id' => request()->input('qbo_id'),
+        ]);
         $this->served = self::$keys[1];
         Http::fake(['account.test/api/connections/public-key' => fn () => Http::response(['alg' => 'RS256', 'key' => $this->served])]);
     }
@@ -101,5 +105,17 @@ class VerifyConnectionTokenTest extends TestCase
         $this->getJson('/api/features/service-codes?organization_id=7', ['X-Api-Key' => 'wrong'])->assertUnauthorized();
         $this->getJson('/api/features/service-codes?organization_id=7')->assertUnauthorized();
         $this->share('not-a-jwt')->assertUnauthorized();
+    }
+
+    public function test_writes_are_accepted_with_the_organization_in_the_body(): void
+    {
+        $this->withToken($this->token(['jti' => 'w1']))->postJson('/api/features/service-codes/12', ['organization_id' => 7, 'qbo_id' => '345'])
+            ->assertOk()->assertJsonPath('qbo_id', '345')->assertJsonPath('connection.organization_id', 7);
+        $this->withToken($this->token())->putJson('/api/features/service-codes/12', ['organization_id' => 7, 'qbo_id' => '346'])
+            ->assertOk()->assertJsonPath('qbo_id', '346');
+
+        // Another organization's id in the body, or none, is refused
+        $this->withToken($this->token())->postJson('/api/features/service-codes/12', ['organization_id' => 8])->assertUnauthorized();
+        $this->withToken($this->token())->putJson('/api/features/service-codes/12', ['qbo_id' => '1'])->assertUnauthorized();
     }
 }
