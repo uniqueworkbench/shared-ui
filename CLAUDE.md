@@ -226,7 +226,10 @@ infrastructure (hard-abend error tracking, the Feature API key check) used acros
     default) and contact types (`contact_types`, `Workbench::declaredContactTypes()`: key, label,
     description, workforce), shares (`provides`, `Workbench::declaredShares()`) and uses (`uses`,
     `Workbench::declaredUses()`) for the account app to sync — and `POST /api/features/directory-changed`
-    (feature-api) to flush the directory cache when the account app says something changed, and
+    (feature-api) to flush the directory cache when the account app says something changed — then it fires
+    `Workbench\DirectoryChanged` (`organizationId`, `changed`: customers | vendors | locations | members | people; ≥ 1.9.7)
+    for apps that act on a change (Genesys pushes changed customers to QuickBooks); there's no signed-in organization,
+    and a notice can be missed, so pair it with a scheduled check — and
     `POST /api/features/user-removed` (feature-api, `{user_id}` = the account app's user id) — a login was
     deleted or removed, so `SignOutRemovedUser` signs them out: the users with that `sso_id` lose their
     sessions (database driver only), remember token and `sso_*` tokens; the row stays. Apps without the
