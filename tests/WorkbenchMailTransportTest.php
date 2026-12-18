@@ -81,6 +81,27 @@ class WorkbenchMailTransportTest extends TestCase
         Http::assertSent(fn ($request) => str_ends_with($request->url(), '/api/mail') && ($request['from_address'] ?? null) === 'quotes@example.org');
     }
 
+    public function test_several_reply_to_addresses_go_to_the_relay_as_reply_to_all(): void
+    {
+        $this->fakeRelay();
+
+        Mail::raw('Hello', fn ($m) => $m->to('quoter@example.com')->subject('Quote')
+            ->replyTo('tom@example.com', 'Tom')->replyTo('kim@example.com'));
+
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/api/mail')
+            && $request['reply_to'] === 'tom@example.com'
+            && $request['reply_to_all'] === [['email' => 'tom@example.com', 'name' => 'Tom'], ['email' => 'kim@example.com']]);
+    }
+
+    public function test_one_reply_to_sends_no_reply_to_all(): void
+    {
+        $this->fakeRelay();
+
+        Mail::raw('Hello', fn ($m) => $m->to('quoter@example.com')->subject('Quote')->replyTo('tom@example.com'));
+
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/api/mail') && $request['reply_to'] === 'tom@example.com' && ! array_key_exists('reply_to_all', $request->data()));
+    }
+
     public function test_without_the_header_no_reply_tag_is_sent(): void
     {
         $this->fakeRelay();

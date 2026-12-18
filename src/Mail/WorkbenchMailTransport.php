@@ -16,7 +16,8 @@ use UniqueWorkbench\SharedUi\Workbench\ClientToken;
  * The `workbench` mail driver (MAIL_MAILER=workbench): the app's email goes out through the account
  * app's mail relay (POST <sso.base_url>/api/mail, client credentials, scope `mail`), so the app needs
  * no mail provider settings of its own — only the account app has them. Mail comes from the account
- * app's address; this app's from *name* and reply-to are kept. Recipients' names aren't sent (just
+ * app's address; this app's from *name* and reply-to are kept (several reply-to addresses: `reply_to` is the first, for an older
+ * relay, and `reply_to_all` has them all). Recipients' names aren't sent (just
  * addresses), and inline images go as ordinary attachments. Failures throw TransportException, like
  * any mail driver.
  */
@@ -41,7 +42,8 @@ class WorkbenchMailTransport extends AbstractTransport
     {
         $email = MessageConverter::toEmail($message->getOriginalMessage());
         $addresses = fn (array $list) => array_map(fn (Address $address) => $address->getAddress(), $list);
-        $replyTo = $email->getReplyTo()[0] ?? null;
+        $replyTos = $email->getReplyTo();
+        $replyTo = $replyTos[0] ?? null;
         $replyTag = $email->getHeaders()->has(self::REPLY_TAG_HEADER) ? trim($email->getHeaders()->get(self::REPLY_TAG_HEADER)->getBodyAsString()) : null;
 
         $fromAddress = $email->getHeaders()->has(self::FROM_ADDRESS_HEADER) ? trim($email->getHeaders()->get(self::FROM_ADDRESS_HEADER)->getBodyAsString()) : null;
@@ -54,6 +56,7 @@ class WorkbenchMailTransport extends AbstractTransport
             'from_name' => ($email->getFrom()[0] ?? null)?->getName() ?: null,
             'reply_to' => $replyTo?->getAddress(),
             'reply_to_name' => $replyTo?->getName() ?: null,
+            'reply_to_all' => count($replyTos) > 1 ? array_map(fn (Address $a) => array_filter(['email' => $a->getAddress(), 'name' => $a->getName() ?: null]), $replyTos) : null,
             'reply_tag' => $replyTag ?: null,
             'subject' => (string) $email->getSubject(),
             'html' => $this->body($email->getHtmlBody()),
